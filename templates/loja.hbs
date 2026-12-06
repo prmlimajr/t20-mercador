@@ -114,6 +114,14 @@
 						<i class="fa-solid fa-cart-plus"></i> Adicionar
 					</button>
 				</div>
+				{{#if gm}}
+				<div class="mc-gestao">
+					<button type="button" class="mc-secundario mc-ocultar" data-action="ocultarItem" data-uuid="{{info.uuid}}" data-nome="{{info.nome}}" title="O item some da loja para os jogadores">
+						<i class="fa-solid fa-eye-slash"></i> Tirar da loja
+					</button>
+					{{#if info.origemEstoque}}<small class="mc-nota">O item continua no inventário do mercador.</small>{{/if}}
+				</div>
+				{{/if}}
 				{{#if info.stats.length}}<dl class="mc-dados">{{#each info.stats}}<dt>{{rotulo}}</dt><dd>{{valor}}</dd>{{/each}}</dl>{{/if}}
 				{{#if info.descricao}}<div class="mc-descricao">{{{info.descricao}}}</div>{{/if}}
 				{{else}}
@@ -235,6 +243,22 @@
 				{{#if sintetico}}Este token não está vinculado ao ator: a configuração e o estoque valem só para ele.{{/if}}
 				{{#if suplementos}}Itens dos Suplementos de Arton incluídos.{{/if}}
 			</p>
+
+			<h4>Itens tirados da loja {{#if ocultos.length}}<small>({{ocultos.length}})</small>{{/if}}</h4>
+			{{#if ocultos.length}}
+			<div class="mc-ocultos">
+				{{#each ocultos}}
+				<div class="mc-oculto">
+					<img src="{{img}}" alt="">
+					<span class="mc-oculto-texto"><strong>{{nome}}</strong> <small>{{origem}}</small></span>
+					<button type="button" class="mc-mini" data-action="restaurarItem" data-uuid="{{uuid}}" title="Voltar a vender"><i class="fa-solid fa-rotate-left"></i></button>
+				</div>
+				{{/each}}
+			</div>
+			<button type="button" class="mc-secundario" data-action="restaurarTodos"><i class="fa-solid fa-rotate-left"></i> Devolver todos à loja</button>
+			{{else}}
+			<p class="mc-nota">Nenhum. Para tirar um item, abra-o na aba <em>Comprar</em> e use <em>Tirar da loja</em>.</p>
+			{{/if}}
 
 			<div class="mc-config-rodape">
 				<button type="button" class="mc-secundario" data-action="abrirFicha"><i class="fa-solid fa-user"></i> Ficha / inventário</button>

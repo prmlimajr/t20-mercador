@@ -28,7 +28,9 @@ export const CONFIG_PADRAO = {
 	/** O mercador compra itens dos jogadores? */
 	compra: true,
 	/** Itens comprados dos jogadores vão para o estoque do mercador (e podem ser revendidos). */
-	revender: true
+	revender: true,
+	/** Uuids dos itens que o mestre tirou da loja (do catálogo ou do estoque). */
+	ocultos: []
 };
 
 /** O ator é um mercador ativo? (aceita Actor, TokenDocument ou Token) */
@@ -42,6 +44,7 @@ export function lerConfig(actor) {
 	cfg.nome ||= actor?.name ?? "Mercador";
 	cfg.imagem ||= actor?.img ?? "icons/svg/mystery-man.svg";
 	cfg.categorias = Array.isArray(cfg.categorias) ? cfg.categorias : [];
+	cfg.ocultos = Array.isArray(cfg.ocultos) ? cfg.ocultos : [];
 	return cfg;
 }
 

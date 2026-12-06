@@ -7,7 +7,7 @@ import {
 	MODULE_ID, carrinhoDe, carteiraTC, chaveLoja, descontoDe, ehMercador, formatarTC, lerConfig,
 	normalizar, qtdItem, salvarCarrinho
 } from "./comum.js";
-import { itensVendaveis, listarOfertas, resolverOferta, totalCarrinho } from "./ofertas.js";
+import { idEstoque, itensVendaveis, listarOfertas, resolverOferta, totalCarrinho } from "./ofertas.js";
 import { pedir } from "./transacoes.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -83,6 +83,9 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			escolherImagem: LojaMercador.#escolherImagem,
 			perfil: LojaMercador.#perfil,
 			salvarConfig: LojaMercador.#salvarConfig,
+			ocultarItem: LojaMercador.#ocultarItem,
+			restaurarItem: LojaMercador.#restaurarItem,
+			restaurarTodos: LojaMercador.#restaurarTodos,
 			abrirFicha: LojaMercador.#abrirFicha
 		}
 	};
@@ -163,7 +166,7 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			filtro: this.filtro,
 			ocupado: this.ocupado
 		};
-		if (this.modo === "config") Object.assign(ctx, this.#ctxConfig(cfg));
+		if (this.modo === "config") Object.assign(ctx, this.#ctxConfig(cfg, catalogo));
 		else if (this.modo === "vender") Object.assign(ctx, await this.#ctxVender(cfg, catalogo, ator, carteira));
 		else Object.assign(ctx, await this.#ctxComprar(cfg, catalogo, ator, carteira));
 		return ctx;
@@ -224,6 +227,7 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 				podeAdicionar: foco.precoTC <= disponivel && (foco.estoque === null || qtd < foco.estoque),
 				motivo: foco.estoque !== null && qtd >= foco.estoque ? "Sem mais unidades em estoque" : "Tibares insuficientes",
 				podeRemover: qtd > 0,
+				origemEstoque: foco.origem === "estoque",
 				stats: [
 					...(cfg.margem !== 100 && foco.origem === "catalogo" ? [{ rotulo: "Preço de tabela", valor: formatarTC(Math.round(precoTabela * 10)) }] : []),
 					...(foco.fonte ? [{ rotulo: "Fonte", valor: foco.fonte }] : []),
@@ -346,9 +350,11 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 		};
 	}
 
-	#ctxConfig(cfg) {
+	#ctxConfig(cfg, catalogo) {
 		const marcadas = new Set(cfg.categorias);
 		return {
+			ocultos: cfg.ocultos.map((uuid) => this.#itemOculto(uuid, catalogo))
+				.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
 			grupos: ESTRUTURA_LOJA.map((t) => ({
 				tipo: t.tipo,
 				categorias: t.categorias.map((c) => ({ nome: c, marcada: marcadas.has(c) }))
@@ -359,6 +365,16 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			jogadoresVeem: (this.#atorBase().ownership?.default ?? 0) >= CONST.DOCUMENT_OWNERSHIP_LEVELS.LIMITED,
 			suplementos: game.settings.get(MODULE_ID, "suplementos")
 		};
+	}
+
+	/** Nome e origem de um item tirado da loja (para a lista da configuração). */
+	#itemOculto(uuid, catalogo) {
+		const entrada = catalogo.porUuid.get(uuid);
+		if (entrada) return { uuid, nome: entrada.doc.name, img: entrada.doc.img, origem: entrada.categoria };
+		const id = idEstoque(this.loja, uuid);
+		const item = id ? this.loja.items.get(id) : null;
+		if (item) return { uuid, nome: item.name, img: item.img, origem: "Estoque do mercador" };
+		return { uuid, nome: "Item não encontrado", img: "icons/svg/hazard.svg", origem: "removido do catálogo ou do inventário" };
 	}
 
 	/** Ator base (para tokens não vinculados, as permissões ficam no ator do diretório). */
@@ -628,7 +644,8 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			margem: numero("margem", 100, 1000),
 			taxaCompra: numero("taxaCompra", 50, 100),
 			compra: valor("compra").checked,
-			revender: valor("revender").checked
+			revender: valor("revender").checked,
+			ocultos: this.cfg.ocultos
 		};
 		await this.loja.update({ [`flags.${MODULE_ID}.config`]: config });
 		// jogadores precisam de permissão Limitada para dar duplo clique no token
@@ -640,6 +657,38 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 		ui.notifications.info(config.ativo ? `${config.nome || this.loja.name}: loja aberta.` : `${config.nome || this.loja.name}: loja fechada.`);
 		if (config.ativo) this.modo = "comprar";
 		this.render();
+	}
+
+	/* ---------------- Itens tirados da loja (mestre) ---------------- */
+
+	async #salvarOcultos(ocultos) {
+		await this.loja.update({ [`flags.${MODULE_ID}.config.ocultos`]: [...new Set(ocultos)] });
+	}
+
+	/** Tira um item da loja: some da lista dos jogadores e não pode mais ser comprado. */
+	static async #ocultarItem(event, target) {
+		if (!game.user.isGM) return;
+		const uuid = target.dataset.uuid;
+		const nome = target.dataset.nome;
+		const ok = await foundry.applications.api.DialogV2.confirm({
+			window: { title: this.cfg.nome },
+			content: `<p>Tirar <strong>${nome}</strong> da loja?</p><p class="hint">Ele some da lista dos jogadores e sai dos carrinhos. Você pode devolvê-lo em <em>Configurar</em>.</p>`
+		});
+		if (!ok) return;
+		if (this.foco === uuid) this.foco = null;
+		await this.#salvarOcultos([...this.cfg.ocultos, uuid]);
+		ui.notifications.info(`${nome} não está mais à venda.`);
+	}
+
+	/** Devolve um item à loja. */
+	static async #restaurarItem(event, target) {
+		if (!game.user.isGM) return;
+		await this.#salvarOcultos(this.cfg.ocultos.filter((u) => u !== target.dataset.uuid));
+	}
+
+	static async #restaurarTodos() {
+		if (!game.user.isGM) return;
+		await this.#salvarOcultos([]);
 	}
 
 	static #abrirFicha() {

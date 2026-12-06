@@ -51,17 +51,19 @@ function ofertaCatalogo(entrada, cfg) {
 	};
 }
 
-/** Tudo o que o mercador vende: estoque próprio primeiro, depois o catálogo das categorias escolhidas. */
+/** Tudo o que o mercador vende: estoque próprio primeiro, depois o catálogo das categorias escolhidas (sem os itens tirados da loja). */
 export function listarOfertas(loja, cfg, catalogo) {
 	const categorias = new Set(cfg.categorias);
+	const ocultos = new Set(cfg.ocultos);
 	return [
-		...itensEstoque(loja).map((i) => ofertaEstoque(i, cfg, catalogo)),
-		...catalogo.itens.filter((e) => categorias.has(e.categoria)).map((e) => ofertaCatalogo(e, cfg))
+		...itensEstoque(loja).filter((i) => !ocultos.has(i.uuid)).map((i) => ofertaEstoque(i, cfg, catalogo)),
+		...catalogo.itens.filter((e) => categorias.has(e.categoria) && !ocultos.has(e.uuid)).map((e) => ofertaCatalogo(e, cfg))
 	];
 }
 
 /** Uma oferta pelo uuid (null se o mercador não vende esse item). */
 export function resolverOferta(loja, cfg, catalogo, uuid) {
+	if (cfg.ocultos.includes(uuid)) return null;
 	const id = idEstoque(loja, uuid);
 	if (id) {
 		const item = loja.items.get(id);
