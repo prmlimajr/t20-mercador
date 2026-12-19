@@ -108,12 +108,17 @@
 				<h3><img src="{{info.img}}" alt=""> {{info.nome}}</h3>
 				<div class="mc-compra">
 					<span class="mc-preco">{{info.preco}}{{#if info.pacote}} <small>(pacote com {{info.pacote}})</small>{{/if}}{{#if info.estoque}} <small>· {{info.estoque}} em estoque</small>{{/if}}</span>
-					<button type="button" class="mc-mini" data-action="carrinho" data-uuid="{{info.uuid}}" data-delta="-1" {{#unless info.podeRemover}}disabled{{/unless}} title="Tirar um">−</button>
+					<button type="button" class="mc-mini" data-action="carrinho" data-chave="{{info.uuid}}" data-delta="-1" {{#unless info.podeRemover}}disabled{{/unless}} title="Tirar um">−</button>
 					<strong class="mc-qtd">{{info.qtd}}</strong>
-					<button type="button" class="mc-primario mc-comprar" data-action="carrinho" data-uuid="{{info.uuid}}" data-delta="1" {{#unless info.podeAdicionar}}disabled title="{{info.motivo}}"{{/unless}}>
+					<button type="button" class="mc-primario mc-comprar" data-action="carrinho" data-chave="{{info.uuid}}" data-delta="1" {{#unless info.podeAdicionar}}disabled title="{{info.motivo}}"{{/unless}}>
 						<i class="fa-solid fa-cart-plus"></i> Adicionar
 					</button>
 				</div>
+				{{#if info.podeEncomendar}}
+				<button type="button" class="mc-secundario mc-encomendar" data-action="encomendar" data-uuid="{{info.uuid}}">
+					<i class="fa-solid fa-hammer"></i> Encomendar com melhorias ou encantos
+				</button>
+				{{/if}}
 				{{#if gm}}
 				<div class="mc-gestao">
 					<button type="button" class="mc-secundario mc-ocultar" data-action="ocultarItem" data-uuid="{{info.uuid}}" data-nome="{{info.nome}}" title="O item some da loja para os jogadores">
@@ -218,6 +223,8 @@
 					</div>
 					<label class="mc-interruptor"><input type="checkbox" name="compra" {{#if cfg.compra}}checked{{/if}}> Compra itens dos jogadores</label>
 					<label class="mc-interruptor"><input type="checkbox" name="revender" {{#if cfg.revender}}checked{{/if}}> Itens comprados dos jogadores vão para o estoque (e podem ser revendidos)</label>
+					<label class="mc-interruptor"><input type="checkbox" name="melhorias" {{#if cfg.melhorias}}checked{{/if}}> Faz armas, armaduras, escudos e esotéricos sob encomenda com melhorias e material especial</label>
+					<label class="mc-interruptor"><input type="checkbox" name="encantos" {{#if cfg.encantos}}checked{{/if}}> Faz itens mágicos sob encomenda (encantos)</label>
 					{{#unless jogadoresVeem}}
 					<label class="mc-interruptor"><input type="checkbox" name="liberar" checked> Dar permissão <em>Limitada</em> aos jogadores (necessária para abrirem a loja pelo token)</label>
 					{{/unless}}
@@ -280,16 +287,16 @@
 			<div class="mc-linha">
 				<img src="{{img}}" alt="">
 				<div class="mc-linha-texto">
-					<button type="button" class="mc-link" data-action="focar" data-uuid="{{uuid}}">{{nome}}</button>
-					<small>{{preco}} cada{{#if estoque}} · {{estoque}} em estoque{{/if}}</small>
+					<button type="button" class="mc-link" data-action="focar" data-uuid="{{uuid}}">{{#if encomenda}}<i class="fa-solid fa-hammer" title="Sob encomenda"></i> {{/if}}{{nome}}</button>
+					<small>{{preco}}{{#if estoque}} · {{estoque}} em estoque{{/if}}</small>
 				</div>
 				<div class="mc-linha-qtd">
-					<button type="button" class="mc-mini" data-action="carrinho" data-uuid="{{uuid}}" data-delta="-1" title="Tirar um">−</button>
-					<input type="number" class="mc-qtd-input" min="0" step="1" value="{{qtd}}" data-uuid="{{uuid}}">
-					<button type="button" class="mc-mini" data-action="carrinho" data-uuid="{{uuid}}" data-delta="1" {{#unless podeMais}}disabled{{/unless}} title="Mais um">+</button>
+					<button type="button" class="mc-mini" data-action="carrinho" data-chave="{{chave}}" data-delta="-1" title="Tirar um">−</button>
+					<input type="number" class="mc-qtd-input" min="0" step="1" value="{{qtd}}" data-chave="{{chave}}">
+					<button type="button" class="mc-mini" data-action="carrinho" data-chave="{{chave}}" data-delta="1" {{#unless podeMais}}disabled{{/unless}} title="Mais um">+</button>
 				</div>
 				<strong class="mc-linha-total">{{total}}</strong>
-				<button type="button" class="mc-mini mc-remover" data-action="removerItem" data-uuid="{{uuid}}" title="Remover do carrinho"><i class="fa-solid fa-trash"></i></button>
+				<button type="button" class="mc-mini mc-remover" data-action="removerItem" data-chave="{{chave}}" title="Remover do carrinho"><i class="fa-solid fa-trash"></i></button>
 			</div>
 			{{else}}
 			<p class="mc-vazio">O carrinho está vazio. Escolha os itens e adicione ao carrinho.</p>
@@ -310,6 +317,77 @@
 			</div>
 		</footer>
 	</aside>
+	{{#if encomenda}}
+	{{#with encomenda}}
+	<div class="mc-slideout-fundo mc-encomenda-fundo {{#if ../encomendaAberta}}aberto{{/if}}" data-action="fecharEncomenda"></div>
+	<aside class="mc-slideout mc-encomenda-slide {{#if ../encomendaAberta}}aberto{{/if}}">
+		<header class="mc-slideout-topo">
+			<h3><i class="fa-solid fa-hammer"></i> Encomenda</h3>
+			<button type="button" class="mc-mini" data-action="fecharEncomenda" title="Fechar"><i class="fa-solid fa-xmark"></i></button>
+		</header>
+		<nav class="mc-encomenda-abas">
+			{{#each abas}}
+			<button type="button" class="mc-aba {{#if selecionada}}selecionado{{/if}}" data-action="abaEncomenda" data-aba="{{id}}">
+				<i class="{{icone}}"></i> {{nome}}{{#if contador}} <small>{{contador}}</small>{{/if}}
+			</button>
+			{{/each}}
+		</nav>
+		<div class="mc-encomenda-corpo">
+			<section class="mc-encomenda-opcoes">
+				<input type="search" class="mc-encomenda-filtro" placeholder="Filtrar por nome ou efeito…" value="{{filtro}}">
+				<div class="mc-encomenda-lista">
+					{{#each opcoes}}
+					<button type="button" class="mc-opcao {{tipo}} {{#if marcada}}marcada{{/if}}" data-action="alternarAprim" data-tipo="{{tipo}}" data-key="{{key}}" data-busca="{{busca}}" {{#if bloqueada}}disabled data-tooltip="{{motivo}}"{{/if}}>
+						<i class="mc-opcao-marca fa-solid {{#if marcada}}fa-square-check{{else}}fa-square{{/if}}"></i>
+						<span class="mc-opcao-texto">
+							<span class="mc-opcao-nome">{{nome}}{{#if preco}} <span class="mc-opcao-preco">{{preco}}</span>{{/if}} <small>{{fonte}}</small></span>
+							<span class="mc-opcao-desc">{{beneficio}}</span>
+							{{#if pre}}<span class="mc-opcao-pre"><i class="fa-solid fa-link"></i> Pré-requisito: {{pre}}</span>{{/if}}
+							{{#if bloqueada}}<span class="mc-opcao-motivo"><i class="fa-solid fa-ban"></i> {{motivo}}</span>{{/if}}
+						</span>
+					</button>
+					{{else}}
+					<p class="mc-vazio">Nada disponível nesta aba para este item.</p>
+					{{/each}}
+				</div>
+			</section>
+			<section class="mc-encomenda-item">
+				<div class="mc-encomenda-cabeca">
+					<img src="{{img}}" alt="">
+					<strong>{{nome}}</strong>
+				</div>
+				<div class="mc-encomenda-escolhas">
+					{{#each grupos}}
+					<h5>{{titulo}}</h5>
+					<ul>
+						{{#each itens}}
+						<li class="{{tipo}}">
+							<span><strong>{{nome}}</strong><small>{{beneficio}}</small></span>
+							<button type="button" class="mc-mini" data-action="alternarAprim" data-tipo="{{tipo}}" data-key="{{key}}" title="Tirar"><i class="fa-solid fa-xmark"></i></button>
+						</li>
+						{{/each}}
+					</ul>
+					{{else}}
+					<p class="mc-vazio">Escolha melhorias, material ou encantos na lista ao lado.</p>
+					{{/each}}
+				</div>
+				<footer class="mc-encomenda-rodape">
+					<dl class="mc-totais">
+						{{#each linhas}}<dt>{{rotulo}}</dt><dd>{{valor}}</dd>{{/each}}
+						<dt>Disponível</dt><dd class="{{#if caro}}mc-alerta{{/if}}"><i class="fa-solid fa-coins"></i> {{carteira}}</dd>
+						<dt class="mc-encomenda-total">Preço final</dt><dd class="mc-encomenda-total">{{total}}</dd>
+					</dl>
+					{{#if problemas.length}}<ul class="mc-nota mc-alerta mc-encomenda-problemas">{{#each problemas}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+					<div class="mc-slideout-acoes">
+						<button type="button" class="mc-secundario" data-action="limparEncomenda" {{#unless escolhidas}}disabled{{/unless}}><i class="fa-solid fa-eraser"></i> Limpar</button>
+						<button type="button" class="mc-primario" data-action="adicionarEncomenda" {{#unless podeAdicionar}}disabled{{/unless}}><i class="fa-solid fa-cart-plus"></i> Adicionar ao carrinho</button>
+					</div>
+				</footer>
+			</section>
+		</div>
+	</aside>
+	{{/with}}
+	{{/if}}
 	{{/if}}
 	{{/if}}
 </div>

@@ -4,6 +4,7 @@
  * As categorias são as mesmas da loja do T20 — Construtor de Ficha.
  */
 import { MODULE_ID, SUPLEMENTO_ID, normalizar } from "./comum.js";
+import { carregarAprimoramentos } from "./aprimoramentos.js";
 
 const PACK_SISTEMA = "tormenta20.equipamentos";
 
@@ -128,6 +129,12 @@ export async function carregarCatalogo() {
 }
 
 async function montar() {
+	// melhorias e encantos (itens sob encomenda): as contas da loja usam o catálogo já carregado
+	try {
+		await carregarAprimoramentos();
+	} catch (err) {
+		console.warn(err);
+	}
 	const itens = [];
 	const nomes = new Set();
 	const entrada = (doc, categoria, fonte) => {

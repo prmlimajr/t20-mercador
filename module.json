@@ -30,6 +30,11 @@
         "id": "suplementos-de-arton",
         "type": "module",
         "reason": "Itens dos Suplementos de Arton também podem ser vendidos pelos mercadores."
+      },
+      {
+        "id": "t20-hayd-itens",
+        "type": "module",
+        "reason": "Com ele ativo, os itens sob encomenda (melhorias e encantos) chegam com as automações e a aba Melhorias & Encantos dele."
       }
     ]
   },

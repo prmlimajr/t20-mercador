@@ -4,6 +4,12 @@
  */
 import { TIPOS_FISICOS, categoriaGenerica, tipoDaCategoria } from "./catalogo.js";
 import { normalizar, paraTC, qtdItem } from "./comum.js";
+import {
+	aprimoramentosCarregados, categoriaDoItem, chaveAprim, lerAprim, nomeComAprim, precoComAprim, problemasAprim, temAprim
+} from "./aprimoramentos.js";
+
+/** Chave de uma linha do carrinho: o uuid do item e, sob encomenda, os aprimoramentos. */
+export const chaveLinha = (uuid, aprim) => (temAprim(aprim) ? `${uuid}#${chaveAprim(aprim)}` : uuid);
 
 /**
  * Preço de tabela de UMA unidade de um item de inventário, em T$. Itens que no compêndio vêm em
@@ -27,17 +33,30 @@ export function itensEstoque(loja) {
 	return loja.items.filter((i) => TIPOS_FISICOS.has(i.type) && Number(i.system?.preco) > 0 && qtdItem(i) > 0);
 }
 
+/**
+ * Oferta de um item do inventário do mercador. Itens que no compêndio vêm em pacote (munições ×20)
+ * são vendidos em pacotes também: preço e estoque contam pacotes, e cada compra entrega o pacote inteiro.
+ * Com menos unidades que um pacote, o que sobra vira um lote só, pelo preço proporcional.
+ */
 function ofertaEstoque(item, cfg, catalogo) {
-	const categoria = catalogo.porNome.get(normalizar(item.name))?.categoria ?? categoriaGenerica(item) ?? "Equipamento de aventura";
+	const ref = catalogo.porNome.get(normalizar(item.name));
+	const categoria = ref?.categoria ?? categoriaGenerica(item) ?? "Equipamento de aventura";
+	const unidades = qtdItem(item);
+	const pacote = ref?.pacote > 1 ? Math.max(1, Math.min(ref.pacote, unidades)) : 1;
 	return {
 		uuid: item.uuid, doc: item, nome: item.name, img: item.img,
 		categoria, tipo: tipoDaCategoria(categoria),
-		precoTC: paraTC(precoUnitario(item, catalogo) * cfg.margem / 100),
-		pacote: 1,
-		estoque: qtdItem(item),
-		origem: "estoque"
+		precoTC: paraTC(precoUnitario(item, catalogo) * pacote * cfg.margem / 100),
+		pacote,
+		estoque: Math.floor(unidades / pacote),
+		origem: "estoque",
+		chave: item.uuid
 	};
 }
+
+/** Texto do estoque de uma oferta ("3" ou "3 pacotes"). */
+export const textoEstoque = (oferta) =>
+	oferta.pacote > 1 ? `${oferta.estoque} ${oferta.estoque === 1 ? "pacote" : "pacotes"}` : `${oferta.estoque}`;
 
 function ofertaCatalogo(entrada, cfg) {
 	return {
@@ -47,7 +66,10 @@ function ofertaCatalogo(entrada, cfg) {
 		pacote: entrada.pacote,
 		estoque: null,
 		fonte: entrada.fonte,
-		origem: "catalogo"
+		origem: "catalogo",
+		chave: entrada.uuid,
+		/** recebe melhorias/encantos sob encomenda? */
+		encomenda: !!categoriaDoItem(entrada.doc) && (cfg.melhorias || cfg.encantos)
 	};
 }
 
@@ -61,8 +83,29 @@ export function listarOfertas(loja, cfg, catalogo) {
 	];
 }
 
-/** Uma oferta pelo uuid (null se o mercador não vende esse item). */
-export function resolverOferta(loja, cfg, catalogo, uuid) {
+/**
+ * Uma oferta pelo uuid (null se o mercador não vende esse item). Com `aprim`, o item sob encomenda:
+ * só do catálogo, com uma configuração válida, pelo preço de tabela com os aprimoramentos.
+ */
+export function resolverOferta(loja, cfg, catalogo, uuid, aprim = null) {
+	const base = ofertaBase(loja, cfg, catalogo, uuid);
+	if (!base || !temAprim(aprim)) return base;
+	const cat = aprimoramentosCarregados();
+	if (base.origem !== "catalogo" || !base.encomenda || !cat) return null;
+	if (problemasAprim(base.doc, aprim, cfg, cat).length) return null;
+	const preco = precoComAprim(base.doc, aprim, cat);
+	return {
+		...base,
+		nome: nomeComAprim(base.nome, aprim, cat),
+		precoTC: paraTC(preco.total * cfg.margem / 100),
+		precoTabela: preco,
+		pacote: 1,
+		aprim,
+		chave: chaveLinha(uuid, aprim)
+	};
+}
+
+function ofertaBase(loja, cfg, catalogo, uuid) {
 	if (cfg.ocultos.includes(uuid)) return null;
 	const id = idEstoque(loja, uuid);
 	if (id) {
@@ -86,8 +129,8 @@ export function itensVendaveis(ator, cfg, catalogo) {
 /** Total de um carrinho: { linhas, subtotal, desconto, total } (valores em TC). */
 export function totalCarrinho(loja, cfg, catalogo, carrinho, descontoPct) {
 	const linhas = [];
-	for (const { uuid, qtd } of carrinho.itens) {
-		const oferta = resolverOferta(loja, cfg, catalogo, uuid);
+	for (const { uuid, qtd, aprim } of carrinho.itens) {
+		const oferta = resolverOferta(loja, cfg, catalogo, uuid, lerAprim(aprim, aprimoramentosCarregados()));
 		if (oferta) linhas.push({ oferta, qtd, totalTC: oferta.precoTC * qtd });
 	}
 	const subtotal = linhas.reduce((t, l) => t + l.totalTC, 0);

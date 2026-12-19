@@ -421,3 +421,136 @@
 
 /* ---------- Botão no HUD do token ---------- */
 #token-hud .control-icon.t20-mercador-hud.ativo { border-color: #f6d57a; color: #f6d57a; }
+
+/* ---------- Item sob encomenda: slideout do configurador ---------- */
+.t20-mercador button.mc-encomendar { width: 100%; margin: 0 0 10px; }
+.t20-mercador .mc-encomenda-fundo { z-index: 22; }
+.t20-mercador .mc-slideout.mc-encomenda-slide { z-index: 23; width: 85%; }
+.t20-mercador .mc-encomenda-abas {
+	display: flex;
+	gap: 4px;
+	padding: 8px 14px 0;
+	border-bottom: 1px solid var(--mc-borda);
+	background: var(--mc-painel);
+}
+.t20-mercador .mc-encomenda-abas .mc-aba { flex: none; width: auto; }
+.t20-mercador .mc-encomenda-abas .mc-aba small {
+	margin-left: 4px;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: var(--mc-vermelho);
+	color: var(--mc-ouro);
+	font-size: 11px;
+}
+.t20-mercador .mc-encomenda-corpo {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.t20-mercador .mc-encomenda-opcoes {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-height: 0;
+	padding: 10px 12px 10px 14px;
+	border-right: 1px solid var(--mc-borda);
+}
+.t20-mercador .mc-encomenda-filtro { flex: none; }
+.t20-mercador .mc-encomenda-lista { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding-right: 4px; }
+.t20-mercador button.mc-opcao {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	width: 100%;
+	height: auto;
+	min-height: 0;
+	margin: 0;
+	padding: 7px 10px;
+	text-align: left;
+	line-height: 1.35;
+	font-size: 13px;
+	border-radius: 6px;
+	border: 1px solid var(--mc-borda);
+	background: var(--mc-fundo-card);
+	color: #fff;
+	cursor: pointer;
+}
+.t20-mercador button.mc-opcao:not(:disabled):hover { border-color: var(--mc-ouro); }
+.t20-mercador button.mc-opcao.marcada { background: var(--mc-vermelho); border-color: var(--mc-ouro); }
+.t20-mercador button.mc-opcao.encanto.marcada { background: #3b1d5e; border-color: #c9a6ff; }
+.t20-mercador button.mc-opcao:disabled { opacity: 0.45; cursor: not-allowed; }
+.t20-mercador .mc-opcao-marca { margin-top: 2px; color: var(--mc-ouro); }
+.t20-mercador .mc-opcao-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.t20-mercador .mc-opcao-nome { font-weight: bold; }
+.t20-mercador .mc-opcao-nome small { font-weight: normal; color: var(--mc-texto-suave); margin-left: 4px; }
+.t20-mercador .mc-opcao-preco { color: var(--mc-ouro); font-weight: normal; }
+.t20-mercador .mc-opcao-desc { color: var(--mc-texto-suave); font-size: 12px; }
+.t20-mercador .mc-opcao-pre,
+.t20-mercador .mc-opcao-motivo { font-size: 11px; font-style: italic; color: var(--mc-ouro); }
+.t20-mercador .mc-encomenda-item { display: flex; flex-direction: column; min-height: 0; }
+.t20-mercador .mc-encomenda-cabeca {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--mc-borda);
+	font-size: 15px;
+}
+.t20-mercador .mc-encomenda-cabeca img { width: 44px; height: 44px; border: 1px solid var(--mc-ouro); border-radius: 6px; object-fit: cover; flex: none; }
+.t20-mercador .mc-encomenda-escolhas { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 10px; }
+.t20-mercador .mc-encomenda-escolhas h5 {
+	margin: 10px 0 4px;
+	font-size: 13px;
+	color: var(--mc-ouro);
+	border-bottom: 1px solid var(--mc-borda);
+}
+.t20-mercador .mc-encomenda-escolhas ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.t20-mercador .mc-encomenda-escolhas li {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 5px 8px;
+	border-radius: 6px;
+	background: var(--mc-fundo-card);
+	border-left: 3px solid var(--mc-ouro);
+}
+.t20-mercador .mc-encomenda-escolhas li.encanto { border-left-color: #c9a6ff; }
+.t20-mercador .mc-encomenda-escolhas li span { display: flex; flex-direction: column; gap: 1px; font-size: 13px; }
+.t20-mercador .mc-encomenda-escolhas li small { color: var(--mc-texto-suave); font-size: 11px; }
+.t20-mercador .mc-encomenda-escolhas li .mc-mini { flex: none; }
+.t20-mercador .mc-encomenda-rodape { padding: 10px 14px; border-top: 1px solid var(--mc-borda); background: var(--mc-painel); }
+.t20-mercador .mc-encomenda-problemas { margin: 4px 0 8px; padding-left: 18px; }
+.t20-mercador button.mc-opcao[hidden] { display: none; }
+
+/* os botões do Foundry têm altura fixa e centralizam o conteúdo: os cards de opção crescem com o texto */
+.t20-mercador .mc-encomenda-lista > button.mc-opcao {
+	flex: 0 0 auto;
+	height: auto;
+	min-height: max-content;
+	max-height: none;
+	justify-content: flex-start;
+	align-items: flex-start;
+	white-space: normal;
+	overflow: visible;
+	padding: 9px 12px;
+}
+.t20-mercador .mc-encomenda-lista > button.mc-opcao[hidden] { display: none; }
+.t20-mercador .mc-opcao-texto { flex: 1; align-items: flex-start; text-align: left; }
+.t20-mercador .mc-opcao-texto > span { display: block; white-space: normal; overflow-wrap: anywhere; }
+.t20-mercador .mc-opcao-marca { flex: none; margin-top: 3px; }
+
+/* configurador: o preço final do item é o destaque do rodapé */
+.t20-mercador .mc-totais .mc-encomenda-total {
+	margin-top: 6px;
+	padding-top: 6px;
+	border-top: 1px solid var(--mc-borda);
+	font-size: 22px;
+	font-weight: bold;
+	color: var(--mc-ouro);
+	font-family: var(--mc-fonte-titulo);
+}
+.t20-mercador .mc-totais dt.mc-encomenda-total { font-size: 16px; align-self: end; }
+/* a fonte Tormenta20 tem o "$" vazio: o valor usa a fonte do texto */
+.t20-mercador .mc-totais dd.mc-encomenda-total { font-family: inherit; font-size: 24px; }

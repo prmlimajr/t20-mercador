@@ -5,9 +5,13 @@
 import { ESTRUTURA_LOJA, PERFIS, carregarCatalogo, fichaItem } from "./catalogo.js";
 import {
 	MODULE_ID, carrinhoDe, carteiraTC, chaveLoja, descontoDe, ehMercador, formatarTC, lerConfig,
-	normalizar, qtdItem, salvarCarrinho
+	normalizar, paraTC, qtdItem, salvarCarrinho
 } from "./comum.js";
-import { idEstoque, itensVendaveis, listarOfertas, resolverOferta, totalCarrinho } from "./ofertas.js";
+import { chaveLinha, idEstoque, itensVendaveis, listarOfertas, resolverOferta, textoEstoque, totalCarrinho } from "./ofertas.js";
+import {
+	MAX_ENCANTOS, MAX_MELHORIAS, aprimVazio, aprimoramentosCarregados, dependentesDe, nomeComAprim, opcoesDoItem,
+	precoComAprim, precoMaterial, prereqsParaIncluir, problemasAprim, qtdMelhorias, temAprim
+} from "./aprimoramentos.js";
 import { pedir } from "./transacoes.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -57,6 +61,13 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 		this.ocupado = false;
 		/** O slideout do carrinho está aberto? */
 		this.carrinhoAberto = false;
+		/** Item sob encomenda em montagem: { uuid, aprim: { melhorias, material, encantos } } ou null. */
+		this.encomenda = null;
+		this.filtroEncomenda = "";
+		/** Aba do configurador: melhoria, material ou encanto. */
+		this.abaEncomenda = "melhoria";
+		/** Abrir o slideout com animação no próximo render. */
+		this._animarEncomenda = false;
 		this._html = new Map();
 	}
 
@@ -86,14 +97,20 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			ocultarItem: LojaMercador.#ocultarItem,
 			restaurarItem: LojaMercador.#restaurarItem,
 			restaurarTodos: LojaMercador.#restaurarTodos,
-			abrirFicha: LojaMercador.#abrirFicha
+			abrirFicha: LojaMercador.#abrirFicha,
+			encomendar: LojaMercador.#encomendar,
+			fecharEncomenda: LojaMercador.#fecharEncomenda,
+			alternarAprim: LojaMercador.#alternarAprim,
+			limparEncomenda: LojaMercador.#limparEncomenda,
+			abaEncomenda: LojaMercador.#abaEncomenda,
+			adicionarEncomenda: LojaMercador.#adicionarEncomenda
 		}
 	};
 
 	static PARTS = {
 		main: {
 			template: `${TPL}/loja.hbs`,
-			scrollable: [".mc-lista", ".mc-info", ".mc-config", ".mc-carrinhos-lista", ".mc-carrinho-itens"]
+			scrollable: [".mc-lista", ".mc-info", ".mc-config", ".mc-carrinhos-lista", ".mc-carrinho-itens", ".mc-encomenda-lista", ".mc-encomenda-escolhas"]
 		}
 	};
 
@@ -177,7 +194,10 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 		const carrinho = carrinhoDe(game.user, this.loja);
 		const desconto = descontoDe(this.loja, game.user.id);
 		const conta = totalCarrinho(this.loja, cfg, catalogo, carrinho, desconto);
-		const noCarrinho = new Map(carrinho.itens.map((i) => [i.uuid, i.qtd]));
+		// quantidade por item base (todas as versões) e por linha (o item comum é a linha com chave = uuid)
+		const noCarrinho = new Map();
+		for (const i of carrinho.itens) noCarrinho.set(i.uuid, (noCarrinho.get(i.uuid) ?? 0) + i.qtd);
+		const porChave = new Map(carrinho.itens.map((i) => [chaveLinha(i.uuid, i.aprim), i.qtd]));
 		const disponivel = carteira - conta.total;
 
 		// tipo → categorias com itens (o estoque próprio entra em "Estoque do mercador")
@@ -199,7 +219,7 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			const qtd = noCarrinho.get(o.uuid) ?? 0;
 			const extras = [
 				o.pacote > 1 ? `pacote ×${o.pacote}` : "",
-				o.estoque !== null ? `estoque ${o.estoque}` : "",
+				o.estoque !== null ? `estoque ${textoEstoque(o)}` : "",
 				f.sub
 			];
 			return {
@@ -216,13 +236,13 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 		const foco = this.foco ? resolverOferta(this.loja, cfg, catalogo, this.foco) : null;
 		if (foco) {
 			const f = fichaItem(foco.doc);
-			const qtd = noCarrinho.get(foco.uuid) ?? 0;
+			const qtd = porChave.get(foco.uuid) ?? 0;
 			const precoTabela = Number(foco.doc.system?.preco) || 0;
 			info = {
 				uuid: foco.uuid, nome: foco.nome, img: foco.img,
 				preco: formatarTC(foco.precoTC),
 				pacote: foco.pacote > 1 ? foco.pacote : null,
-				estoque: foco.estoque,
+				estoque: foco.estoque !== null ? textoEstoque(foco) : null,
 				qtd,
 				podeAdicionar: foco.precoTC <= disponivel && (foco.estoque === null || qtd < foco.estoque),
 				motivo: foco.estoque !== null && qtd >= foco.estoque ? "Sem mais unidades em estoque" : "Tibares insuficientes",
@@ -233,9 +253,11 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 					...(foco.fonte ? [{ rotulo: "Fonte", valor: foco.fonte }] : []),
 					...f.stats.map(([rotulo, valor]) => ({ rotulo, valor }))
 				],
-				descricao: await this.#descricao(foco.doc)
+				descricao: await this.#descricao(foco.doc),
+				podeEncomendar: !!foco.encomenda && !!aprimoramentosCarregados()
 			};
 		}
+		if (this.encomenda && this.encomenda.uuid !== foco?.uuid) this.encomenda = null;
 
 		return {
 			tipos: tipos.map((t) => ({ nome: t.tipo, selecionado: t.tipo === this.tipo })),
@@ -247,14 +269,17 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			semItens: !ofertas.length,
 			info,
 			carrinho: conta.linhas.map((l) => ({
-				uuid: l.oferta.uuid, nome: l.oferta.nome, img: l.oferta.img, qtd: l.qtd,
-				preco: formatarTC(l.oferta.precoTC),
-				estoque: l.oferta.estoque,
+				uuid: l.oferta.uuid, chave: l.oferta.chave, nome: l.oferta.nome, img: l.oferta.img, qtd: l.qtd,
+				encomenda: !!l.oferta.aprim,
+				preco: l.oferta.pacote > 1 ? `${formatarTC(l.oferta.precoTC)} o pacote com ${l.oferta.pacote}` : `${formatarTC(l.oferta.precoTC)} cada`,
+				estoque: l.oferta.estoque !== null ? textoEstoque(l.oferta) : null,
 				total: formatarTC(l.totalTC),
 				podeMais: l.oferta.precoTC <= disponivel && (l.oferta.estoque === null || l.qtd < l.oferta.estoque)
 			})),
 			qtdCarrinho: conta.linhas.reduce((t, l) => t + l.qtd, 0),
 			carrinhoAberto: this.carrinhoAberto,
+			encomenda: this.encomenda && foco?.encomenda ? this.#ctxEncomenda(foco, cfg, catalogo, disponivel) : null,
+			encomendaAberta: !this._animarEncomenda,
 			removidos: carrinho.itens.length - conta.linhas.length,
 			desconto,
 			subtotal: formatarTC(conta.subtotal),
@@ -265,6 +290,83 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			totalTC: conta.total,
 			podeFinalizar: !!ator && conta.linhas.length > 0 && disponivel >= 0 && !this.ocupado,
 			carrinhosJogadores: game.user.isGM ? this.#carrinhosJogadores(cfg, catalogo) : null
+		};
+	}
+
+	/**
+	 * Configurador do item sob encomenda (slideout): abas por tipo, as opções da aba à esquerda e,
+	 * à direita, o item como está, com as escolhas e o preço.
+	 */
+	#ctxEncomenda(foco, cfg, catalogo, disponivel) {
+		const cat = aprimoramentosCarregados();
+		const a = this.encomenda.aprim;
+		const op = opcoesDoItem(foco.doc, cat);
+		const escolhidas = new Set([...a.melhorias, ...a.encantos]);
+		const conflitos = new Set([...escolhidas].flatMap((k) => cat[k]?.conflita ?? []));
+		// a incompatibilidade nem sempre vem dos dois lados: confere a escolha e a opção
+		const conflita = (key) => conflitos.has(key) || (cat[key]?.conflita ?? []).some((c) => escolhidas.has(c));
+		const nMel = qtdMelhorias(a);
+		const nomePre = (def) => (def.prereqs ?? []).map((p) => (p === "*" ? "outro do mesmo tipo" : cat[p]?.nome ?? p)).join(def.prereqAlternativo ? " ou " : ", ");
+
+		const abas = [
+			cfg.melhorias && { id: "melhoria", nome: "Melhorias", icone: "fa-solid fa-hammer", contador: `${nMel}/${MAX_MELHORIAS}`, lista: op.melhorias },
+			cfg.melhorias && op.materiais.length && { id: "material", nome: "Material especial", icone: "fa-solid fa-gem", contador: a.material ? "1" : "", lista: op.materiais },
+			cfg.encantos && { id: "encanto", nome: "Encantos", icone: "fa-solid fa-wand-sparkles", contador: `${a.encantos.length}/${MAX_ENCANTOS}`, lista: op.encantos }
+		].filter(Boolean);
+		if (!abas.some((x) => x.id === this.abaEncomenda)) this.abaEncomenda = abas[0]?.id ?? null;
+		const aba = abas.find((x) => x.id === this.abaEncomenda);
+
+		const opcao = ({ key, def }) => {
+			const tipo = aba.id;
+			const marcada = tipo === "material" ? a.material === key : escolhidas.has(key);
+			// quantas a escolha somaria (com os pré-requisitos que entram junto)
+			const soma = tipo === "material" ? (a.material ? 0 : 1) : 1 + prereqsParaIncluir(key, a, cat).length;
+			let motivo = "";
+			if (!marcada) {
+				if (tipo !== "material" && conflita(key)) motivo = "Incompatível com o que já foi escolhido";
+				else if (tipo !== "encanto" && nMel + soma > MAX_MELHORIAS) motivo = `Limite de ${MAX_MELHORIAS} melhorias (o material conta como uma)`;
+				else if (tipo === "encanto" && a.encantos.length + soma > MAX_ENCANTOS) motivo = `Limite de ${MAX_ENCANTOS} encantos`;
+			}
+			const preco = tipo === "material" ? precoMaterial(def, foco.doc) : 0;
+			return {
+				tipo, key, nome: def.nome, fonte: def.fonte ?? "", beneficio: def.beneficio || "Sem descrição.",
+				marcada, bloqueada: !!motivo, motivo,
+				pre: def.prereqs?.length ? nomePre(def) : "",
+				preco: preco ? `+${formatarTC(paraTC(preco))}` : "",
+				busca: `${def.nome} ${def.beneficio ?? ""} ${def.fonte ?? ""}`
+			};
+		};
+		const escolha = (tipo, key) => ({ tipo, key, nome: cat[key]?.nome ?? key, beneficio: cat[key]?.beneficio ?? "" });
+
+		const preco = precoComAprim(foco.doc, a, cat);
+		const problemas = problemasAprim(foco.doc, a, cfg, cat);
+		const oferta = temAprim(a) && !problemas.length ? resolverOferta(this.loja, cfg, catalogo, foco.uuid, a) : null;
+		const precoTC = paraTC(preco.total * cfg.margem / 100);
+		const linha = (rotulo, valor) => ({ rotulo, valor: formatarTC(paraTC(valor)) });
+		return {
+			nome: nomeComAprim(foco.nome, a, cat),
+			img: foco.img,
+			abas: abas.map((x) => ({ id: x.id, nome: x.nome, icone: x.icone, contador: x.contador, selecionada: x.id === aba?.id })),
+			opcoes: aba ? aba.lista.map(opcao) : [],
+			filtro: this.filtroEncomenda,
+			grupos: [
+				{ titulo: `Melhorias (${a.melhorias.length})`, itens: a.melhorias.map((k) => escolha("melhoria", k)) },
+				{ titulo: "Material especial", itens: a.material ? [escolha("material", a.material)] : [] },
+				{ titulo: `Encantos (${a.encantos.length})`, itens: a.encantos.map((k) => escolha("encanto", k)) }
+			].filter((g) => g.itens.length),
+			escolhidas: !!temAprim(a),
+			linhas: [
+				linha("Item base", preco.base),
+				...(nMel ? [linha(`${nMel} ${nMel > 1 ? "melhorias" : "melhoria"}`, preco.melhorias)] : []),
+				...(a.material ? [linha(`Material: ${cat[a.material]?.nome}`, preco.material)] : []),
+				...(a.encantos.length ? [linha(`${a.encantos.length} ${a.encantos.length > 1 ? "encantos" : "encanto"}`, preco.encantos)] : []),
+				...(cfg.margem !== 100 ? [linha("Preço de tabela", preco.total), { rotulo: "Margem do mercador", valor: `${cfg.margem}%` }] : [])
+			],
+			total: formatarTC(precoTC),
+			carteira: formatarTC(disponivel),
+			problemas,
+			caro: !!oferta && precoTC > disponivel,
+			podeAdicionar: !!oferta && precoTC <= disponivel && !this.ocupado
 		};
 	}
 
@@ -410,7 +512,24 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 		}
 		el.querySelector(".mc-seletor-ator")?.addEventListener("change", (ev) => this.#trocarComprador(ev.target.value));
 		for (const input of el.querySelectorAll(".mc-qtd-input")) {
-			input.addEventListener("change", (ev) => this.#definirQtd(ev.target.dataset.uuid, Math.floor(Number(ev.target.value)) || 0));
+			input.addEventListener("change", (ev) => this.#definirQtd(ev.target.dataset.chave, Math.floor(Number(ev.target.value)) || 0));
+		}
+		const filtroEnc = el.querySelector(".mc-encomenda-filtro");
+		if (filtroEnc) {
+			const aplicar = () => {
+				this.filtroEncomenda = filtroEnc.value;
+				const termo = normalizar(filtroEnc.value);
+				for (const op of el.querySelectorAll(".mc-opcao")) op.hidden = !!termo && !op.classList.contains("marcada") && !normalizar(op.dataset.busca).includes(termo);
+			};
+			filtroEnc.addEventListener("input", aplicar);
+			aplicar();
+		}
+		// o slideout entra deslizando (só quando abre; nos outros renders ele já vem aberto)
+		if (this._animarEncomenda) {
+			this._animarEncomenda = false;
+			requestAnimationFrame(() => {
+				for (const x of el.querySelectorAll(".mc-encomenda-slide, .mc-encomenda-fundo")) x.classList.add("aberto");
+			});
 		}
 		for (const input of el.querySelectorAll("input[data-desconto]")) {
 			input.addEventListener("change", (ev) => this.#definirDesconto(ev.target.dataset.desconto, ev.target.value));
@@ -471,14 +590,20 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 		this.#mostrarCarrinho(false);
 	}
 
-	/** Define a quantidade de um item no carrinho (0 remove), validando estoque e carteira. */
-	async #definirQtd(uuid, novaQtd) {
+	/**
+	 * Define a quantidade de uma linha do carrinho (0 remove), validando estoque e carteira.
+	 * `chave` é o uuid do item (item comum) ou o uuid com os aprimoramentos (sob encomenda); a linha
+	 * nova de um item sob encomenda vem em `aprim`.
+	 */
+	async #definirQtd(chave, novaQtd, aprim = null) {
 		const catalogo = await carregarCatalogo();
 		const cfg = this.cfg;
-		const oferta = resolverOferta(this.loja, cfg, catalogo, uuid);
 		const carrinho = carrinhoDe(game.user, this.loja);
 		const itens = carrinho.itens.map((i) => ({ ...i }));
-		let linha = itens.find((i) => i.uuid === uuid);
+		let linha = itens.find((i) => chaveLinha(i.uuid, i.aprim) === chave);
+		const uuid = linha?.uuid ?? chave.split("#")[0];
+		aprim = linha?.aprim ?? aprim;
+		const oferta = resolverOferta(this.loja, cfg, catalogo, uuid, aprim);
 		const atual = linha?.qtd ?? 0;
 		novaQtd = Math.max(0, novaQtd);
 		const salvar = () => salvarCarrinho(game.user, this.loja, { ator: this.atorUuid, itens: itens.filter((i) => i.qtd > 0) });
@@ -488,10 +613,10 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 				return this.render();
 			}
 			if (oferta.estoque !== null && novaQtd > oferta.estoque) {
-				ui.notifications.warn(`O mercador só tem ${oferta.estoque} ${oferta.nome}.`);
+				ui.notifications.warn(`O mercador só tem ${textoEstoque(oferta)} de ${oferta.nome}.`);
 				return this.render();
 			}
-			if (!linha) itens.push(linha = { uuid, qtd: 0 });
+			if (!linha) itens.push(linha = temAprim(aprim) ? { uuid, qtd: 0, aprim } : { uuid, qtd: 0 });
 			linha.qtd = novaQtd;
 			const ator = this.comprador;
 			const conta = totalCarrinho(this.loja, cfg, catalogo, { itens }, descontoDe(this.loja, game.user.id));
@@ -505,16 +630,105 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 		await salvar();
 	}
 
-	/** +1/−1 de um item no carrinho. */
+	/** +1/−1 de uma linha do carrinho. */
 	static async #carrinho(event, target) {
-		const uuid = target.dataset.uuid;
-		const atual = carrinhoDe(game.user, this.loja).itens.find((i) => i.uuid === uuid)?.qtd ?? 0;
-		if (!target.closest(".mc-slideout")) this.foco = uuid;
-		await this.#definirQtd(uuid, atual + Number(target.dataset.delta));
+		const chave = target.dataset.chave;
+		const atual = carrinhoDe(game.user, this.loja).itens.find((i) => chaveLinha(i.uuid, i.aprim) === chave)?.qtd ?? 0;
+		if (!target.closest(".mc-slideout")) this.foco = chave.split("#")[0];
+		await this.#definirQtd(chave, atual + Number(target.dataset.delta));
 	}
 
 	static async #removerItem(event, target) {
-		await this.#definirQtd(target.dataset.uuid, 0);
+		await this.#definirQtd(target.dataset.chave, 0);
+	}
+
+	/* ---------------- Item sob encomenda ---------------- */
+
+	/** Abre o configurador de melhorias e encantos do item em foco. */
+	static #encomendar(event, target) {
+		this.encomenda = { uuid: target.dataset.uuid, aprim: aprimVazio() };
+		this.filtroEncomenda = "";
+		this.abaEncomenda = this.cfg.melhorias ? "melhoria" : "encanto";
+		this.carrinhoAberto = false;
+		this._animarEncomenda = true;
+		this.render();
+	}
+
+	/** Fecha o slideout (desliza para fora e só então some do contexto). */
+	static #fecharEncomenda() {
+		this.#fecharSlideEncomenda();
+	}
+
+	#fecharSlideEncomenda() {
+		for (const x of this.element.querySelectorAll(".mc-encomenda-slide, .mc-encomenda-fundo")) x.classList.remove("aberto");
+		setTimeout(() => {
+			this.encomenda = null;
+			this.render();
+		}, 250);
+	}
+
+	static #abaEncomenda(event, target) {
+		this.abaEncomenda = target.dataset.aba;
+		this.filtroEncomenda = "";
+		this.render();
+	}
+
+	static #limparEncomenda() {
+		if (this.encomenda) this.encomenda.aprim = aprimVazio();
+		this.render();
+	}
+
+	/** Marca/desmarca uma melhoria, material ou encanto (com os pré-requisitos e os dependentes). */
+	static #alternarAprim(event, target) {
+		if (!this.encomenda) return;
+		const cat = aprimoramentosCarregados();
+		const { tipo, key } = target.dataset;
+		const a = this.encomenda.aprim;
+		if (tipo === "material") {
+			a.material = a.material === key ? null : key;
+			return this.render();
+		}
+		const lista = (k) => (cat[k]?.tipo === "encanto" ? a.encantos : a.melhorias);
+		if (lista(key).includes(key)) {
+			// sai junto quem dependia dela (Pungente sem Certeira)
+			const tirar = new Set([key]);
+			for (const t of tirar) for (const d of dependentesDe(t, a, cat)) tirar.add(d); // o Set visita os que entram
+			a.melhorias = a.melhorias.filter((k) => !tirar.has(k));
+			a.encantos = a.encantos.filter((k) => !tirar.has(k));
+		} else {
+			// pré-requisitos entram junto (e os pré-requisitos deles)
+			const incluir = [];
+			const comIncluidas = () => ({
+				melhorias: [...a.melhorias, ...incluir.filter((x) => cat[x].tipo !== "encanto")],
+				encantos: [...a.encantos, ...incluir.filter((x) => cat[x].tipo === "encanto")]
+			});
+			const visitar = (k) => {
+				for (const p of prereqsParaIncluir(k, comIncluidas(), cat)) {
+					if (incluir.includes(p)) continue;
+					visitar(p);
+					incluir.push(p);
+				}
+			};
+			visitar(key);
+			for (const k of [...incluir, key]) lista(k).push(k);
+			if (incluir.length) ui.notifications.info(`${cat[key].nome}: ${incluir.map((k) => cat[k].nome).join(", ")} entra${incluir.length > 1 ? "m" : ""} junto (pré-requisito).`);
+		}
+		this.render();
+	}
+
+	/** Coloca o item sob encomenda no carrinho (cada clique, mais uma unidade). */
+	static async #adicionarEncomenda() {
+		if (!this.encomenda || !temAprim(this.encomenda.aprim)) return;
+		const { uuid, aprim } = this.encomenda;
+		const copia = foundry.utils.deepClone(aprim);
+		const chave = chaveLinha(uuid, copia);
+		const atual = carrinhoDe(game.user, this.loja).itens.find((i) => chaveLinha(i.uuid, i.aprim) === chave)?.qtd ?? 0;
+		await this.#definirQtd(chave, atual + 1, copia);
+		if (carrinhoDe(game.user, this.loja).itens.some((i) => chaveLinha(i.uuid, i.aprim) === chave)) {
+			const base = (await carregarCatalogo()).porUuid.get(uuid)?.doc.name ?? "O item";
+			ui.notifications.info(`${nomeComAprim(base, copia)} está no carrinho.`);
+			this.#fecharSlideEncomenda();
+		}
 	}
 
 	static async #esvaziar() {
@@ -645,6 +859,8 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			taxaCompra: numero("taxaCompra", 50, 100),
 			compra: valor("compra").checked,
 			revender: valor("revender").checked,
+			melhorias: valor("melhorias").checked,
+			encantos: valor("encantos").checked,
 			ocultos: this.cfg.ocultos
 		};
 		await this.loja.update({ [`flags.${MODULE_ID}.config`]: config });

@@ -15,6 +15,7 @@ Lojas de mercadores para **Tormenta20** no Foundry VTT (v14). O mestre transform
 - **Estoque próprio**: os itens no inventário do ator também ficam à venda, em *Estoque do mercador*, com quantidade limitada. Os itens das categorias não têm limite de estoque.
 - **Preço de venda** (% do preço de tabela, padrão 100%) e **quanto paga pelos itens** (padrão 50%, ou seja, metade do preço).
 - **Compra itens dos jogadores** e **revender o que comprou** (os itens vendidos pelos jogadores vão para o estoque do mercador).
+- **Itens sob encomenda**: se o mercador faz armas, armaduras, escudos e esotéricos com **melhorias e material especial**, e se faz **itens mágicos (encantos)**. As duas opções vêm ligadas; valem para os itens das categorias que ele vende.
 - **Tirar um item da loja**: na aba *Comprar*, clique no item e use *Tirar da loja* (só o mestre vê o botão). O item some para os jogadores, sai dos carrinhos e não pode mais ser comprado. Funciona para itens das categorias e do estoque próprio (que continuam no inventário do ator). Para devolver, use a lista *Itens tirados da loja* em *Configurar*.
 - Ao salvar, o módulo pode dar permissão *Limitada* aos jogadores. Sem ela, eles não conseguem dar duplo clique no token.
 
@@ -29,6 +30,17 @@ Duplo clique no token de um mercador abre a loja. Para abrir a ficha, segure **A
 - **Comprar**: escolha o tipo e a categoria, clique num item para ver os detalhes e use *Adicionar*. O carrinho mostra o subtotal, o desconto, o total e quanto restará. *Finalizar compra* desconta os tibares e põe os itens no inventário. Consumíveis e tesouros com o mesmo nome se empilham.
 - **Vender**: marque os itens do inventário (e as quantidades) e confirme. O mercador paga a porcentagem configurada (padrão: metade do preço). Itens que no livro vêm em pacote (ex.: flechas ×20) são avaliados por unidade.
 - *Negociando como* escolhe o personagem quando você controla mais de um.
+- **Encomendar**: numa arma, armadura, escudo ou esotérico das categorias, use *Encomendar com melhorias ou encantos*. Escolha as melhorias, o material especial e os encantos (passe o mouse sobre cada um para ver o que faz). O preço é calculado na hora e o item vai para o carrinho com o nome dos aprimoramentos, como *Espada longa (Certeira, Pungente, Flamejante)*.
+
+## Itens sob encomenda
+
+- **Regras**: até 4 melhorias por item (o material especial conta como uma) e até 3 encantos. Cada opção aparece só nos itens em que serve. Pré-requisitos entram junto ao escolher (Pungente traz Certeira) e saem junto ao tirar. Opções incompatíveis (Maciça e Precisa) ficam bloqueadas.
+- **Preço** (Tormenta20, p. 164-165 e 334): preço do item + melhorias pela quantidade (1: T$ 300, 2: T$ 3.000, 3: T$ 9.000, 4: T$ 18.000) + preço do material para o tipo do item + encantos (1: T$ 18.000, 2: T$ 36.000, 3: T$ 72.000). A margem do mercador vale sobre o total. Materiais sem preço tabelado não são vendidos.
+- **Item pronto para usar**: o mestre fabrica o item na compra, já com os efeitos:
+  - os aprimoramentos do livro básico vêm do compêndio de melhorias e encantos do Tormenta20 (1.6+) e aparecem na aba nativa do sistema;
+  - os demais (Heróis, Ameaças e Deuses de Arton) vêm do catálogo do módulo (`data/aprimoramentos.json`);
+  - com o **T20 Hayd Itens** ativo, quem monta o item é ele, com as automações e a aba *Melhorias & Encantos* dele. O módulo não depende dele.
+- O catálogo é gerado a partir do t20-hayd-itens com `node tools/gerar-aprimoramentos.mjs ../t20-hayd-itens`.
 
 ## Como funciona
 
@@ -37,6 +49,10 @@ Duplo clique no token de um mercador abre a loja. Para abrir a ficha, segure **A
 - Moedas: T$ 1 = 10 TC, TO 1 = T$ 10 e a platina vale T$ 100. Moedas maiores só são trocadas quando é preciso; o troco volta em T$ e TC.
 - Catálogo: compêndio `tormenta20.equipamentos`, sem as pastas *Tesouro* e *Itens de Origem*. Com a configuração *Itens dos Suplementos de Arton* ligada e o módulo ativo, entram também os itens comuns (não mágicos) dos suplementos.
 - Os carrinhos ficam nas flags do usuário e os descontos e a configuração nas flags do ator (`flags.t20-mercador`).
+
+## Créditos
+
+O catálogo de melhorias, encantos e materiais (`data/aprimoramentos.json`) é derivado do T20 Hayd Itens, © 2026 Hayd, sob licença MIT.
 
 ## API
 

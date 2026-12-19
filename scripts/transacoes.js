@@ -7,7 +7,8 @@ import {
 	MODULE_ID, atualizacaoPagamento, atualizacaoRecebimento, carrinhoDe, carteiraTC, descontoDe,
 	formatarTC, lerConfig, normalizar, qtdItem, salvarCarrinho
 } from "./comum.js";
-import { itensVendaveis, idEstoque, totalCarrinho } from "./ofertas.js";
+import { itensVendaveis, idEstoque, textoEstoque, totalCarrinho } from "./ofertas.js";
+import { carregarAprimoramentos, fabricar, lerAprim } from "./aprimoramentos.js";
 
 const CANAL = `module.${MODULE_ID}`;
 const pendentes = new Map();
@@ -85,11 +86,18 @@ function dadosNovoItem(doc, qtd) {
 	return data;
 }
 
-/** Acrescenta itens ao inventário de um ator, somando a pilhas existentes quando der. */
+/**
+ * Acrescenta itens ao inventário de um ator, somando a pilhas existentes quando der.
+ * Uma entrada com `dados` (item sob encomenda, já fabricado) é criada como veio.
+ */
 async function adicionarItens(ator, entradas) {
 	const criar = [];
 	const atualizar = new Map();
-	for (const { doc, qtd } of entradas) {
+	for (const { doc, qtd, dados } of entradas) {
+		if (dados) {
+			criar.push(dados);
+			continue;
+		}
 		const existente = EMPILHAVEIS.has(doc.type)
 			&& ator.items.find((i) => i.type === doc.type && normalizar(i.name) === normalizar(doc.name));
 		if (existente) {
@@ -102,7 +110,8 @@ async function adicionarItens(ator, entradas) {
 		}
 	}
 	if (atualizar.size) await ator.updateEmbeddedDocuments("Item", [...atualizar.values()]);
-	if (criar.length) await ator.createEmbeddedDocuments("Item", criar);
+	// keepId: os efeitos dos itens sob encomenda apontam para o id do item (origem)
+	if (criar.length) await ator.createEmbeddedDocuments("Item", criar, { keepId: true });
 }
 
 /** Tira `qtd` unidades de itens de um ator (apaga o item quando acaba). */
@@ -134,7 +143,11 @@ const lista = (linhas) => `<ul>${linhas.map((l) => `<li>${l}</li>`).join("")}</u
 async function comprar(dados) {
 	const { loja, cfg, user, ator } = partes(dados);
 	const catalogo = await carregarCatalogo();
-	const itens = (dados.itens ?? []).filter((i) => i?.uuid && Number(i.qtd) > 0).map((i) => ({ uuid: i.uuid, qtd: Math.floor(Number(i.qtd)) }));
+	const cat = await carregarAprimoramentos().catch(() => null);
+	const itens = (dados.itens ?? []).filter((i) => i?.uuid && Number(i.qtd) > 0).map((i) => {
+		const aprim = lerAprim(i.aprim, cat);
+		return aprim ? { uuid: i.uuid, qtd: Math.floor(Number(i.qtd)), aprim } : { uuid: i.uuid, qtd: Math.floor(Number(i.qtd)) };
+	});
 	if (!itens.length) return { ok: false, erro: "O carrinho está vazio." };
 	const desconto = descontoDe(loja, user.id);
 	const conta = totalCarrinho(loja, cfg, catalogo, { itens }, desconto);
@@ -144,17 +157,24 @@ async function comprar(dados) {
 	}
 	for (const l of conta.linhas) {
 		if (l.oferta.estoque !== null && l.qtd > l.oferta.estoque) {
-			return { ok: false, erro: `${l.oferta.nome}: o mercador só tem ${l.oferta.estoque}.` };
+			return { ok: false, erro: `${l.oferta.nome}: o mercador só tem ${textoEstoque(l.oferta)}.` };
 		}
 	}
 	const pagamento = atualizacaoPagamento(ator, conta.total);
 	if (!pagamento) return { ok: false, erro: `${ator.name} não tem tibares suficientes (precisa de ${formatarTC(conta.total)}, tem ${formatarTC(carteiraTC(ator))}).` };
 
+	// itens sob encomenda: fabricados antes de cobrar (se algo falhar, ninguém paga)
+	const entradas = [];
+	for (const l of conta.linhas) {
+		const qtd = l.qtd * l.oferta.pacote;
+		if (!l.oferta.aprim) entradas.push({ doc: l.oferta.doc, qtd });
+		else entradas.push({ dados: await fabricar(l.oferta.doc, dadosNovoItem(l.oferta.doc, qtd), l.oferta.aprim, ator) });
+	}
 	await ator.update(pagamento);
-	await adicionarItens(ator, conta.linhas.map((l) => ({ doc: l.oferta.doc, qtd: l.qtd * l.oferta.pacote })));
+	await adicionarItens(ator, entradas);
 	const doEstoque = conta.linhas.filter((l) => l.oferta.origem === "estoque");
 	if (doEstoque.length) {
-		await removerItens(loja, doEstoque.map((l) => ({ item: loja.items.get(idEstoque(loja, l.oferta.uuid)), qtd: l.qtd })));
+		await removerItens(loja, doEstoque.map((l) => ({ item: loja.items.get(idEstoque(loja, l.oferta.uuid)), qtd: l.qtd * l.oferta.pacote })));
 	}
 	// carrinho esvaziado e desconto usado
 	await salvarCarrinho(user, loja, { ator: ator.uuid, itens: [] });

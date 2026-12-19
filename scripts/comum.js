@@ -30,7 +30,11 @@ export const CONFIG_PADRAO = {
 	/** Itens comprados dos jogadores vão para o estoque do mercador (e podem ser revendidos). */
 	revender: true,
 	/** Uuids dos itens que o mestre tirou da loja (do catálogo ou do estoque). */
-	ocultos: []
+	ocultos: [],
+	/** Faz armas, armaduras, escudos e esotéricos sob encomenda com melhorias e material especial? */
+	melhorias: true,
+	/** ...e com encantos (itens mágicos)? */
+	encantos: true
 };
 
 /** O ator é um mercador ativo? (aceita Actor, TokenDocument ou Token) */
@@ -61,7 +65,11 @@ export function chaveLoja(actor) {
 	return actor.uuid.replace(/\./g, "_");
 }
 
-/** Carrinho de um usuário numa loja: { ator: uuid do comprador, itens: [{uuid, qtd}] }. */
+/**
+ * Carrinho de um usuário numa loja: { ator: uuid do comprador, itens: [{uuid, qtd, aprim?}] }.
+ * aprim: { melhorias, material, encantos } de um item sob encomenda (a mesma base com aprimoramentos
+ * diferentes ocupa linhas diferentes).
+ */
 export function carrinhoDe(user, actor) {
 	const c = user?.getFlag(MODULE_ID, "carrinhos")?.[chaveLoja(actor)];
 	return { ator: c?.ator ?? null, itens: Array.isArray(c?.itens) ? c.itens.filter((i) => i?.uuid && i.qtd > 0) : [] };
