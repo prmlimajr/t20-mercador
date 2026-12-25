@@ -864,11 +864,9 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			ocultos: this.cfg.ocultos
 		};
 		await this.loja.update({ [`flags.${MODULE_ID}.config`]: config });
-		// jogadores precisam de permissão Limitada para dar duplo clique no token
-		const base = this.#atorBase();
-		const LIMITED = CONST.DOCUMENT_OWNERSHIP_LEVELS.LIMITED;
-		if (valor("liberar")?.checked && (base.ownership?.default ?? 0) < LIMITED) {
-			await base.update({ "ownership.default": LIMITED });
+		// a loja abre pelo token sem permissão no ator (ver patchPermissaoDoToken)
+		if (valor("esconder")?.checked) {
+			await this.#atorBase().update({ "ownership.default": CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE });
 		}
 		ui.notifications.info(config.ativo ? `${config.nome || this.loja.name}: loja aberta.` : `${config.nome || this.loja.name}: loja fechada.`);
 		if (config.ativo) this.modo = "comprar";

@@ -225,9 +225,9 @@
 					<label class="mc-interruptor"><input type="checkbox" name="revender" {{#if cfg.revender}}checked{{/if}}> Itens comprados dos jogadores vão para o estoque (e podem ser revendidos)</label>
 					<label class="mc-interruptor"><input type="checkbox" name="melhorias" {{#if cfg.melhorias}}checked{{/if}}> Faz armas, armaduras, escudos e esotéricos sob encomenda com melhorias e material especial</label>
 					<label class="mc-interruptor"><input type="checkbox" name="encantos" {{#if cfg.encantos}}checked{{/if}}> Faz itens mágicos sob encomenda (encantos)</label>
-					{{#unless jogadoresVeem}}
-					<label class="mc-interruptor"><input type="checkbox" name="liberar" checked> Dar permissão <em>Limitada</em> aos jogadores (necessária para abrirem a loja pelo token)</label>
-					{{/unless}}
+					{{#if jogadoresVeem}}
+					<label class="mc-interruptor"><input type="checkbox" name="esconder"> Esconder da lista de atores dos jogadores <small>(a permissão padrão volta para <em>Nenhuma</em>; a loja continua abrindo pelo token)</small></label>
+					{{/if}}
 				</div>
 			</div>
 

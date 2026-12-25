@@ -17,7 +17,7 @@ Lojas de mercadores para **Tormenta20** no Foundry VTT (v14). O mestre transform
 - **Compra itens dos jogadores** e **revender o que comprou** (os itens vendidos pelos jogadores vão para o estoque do mercador).
 - **Itens sob encomenda**: se o mercador faz armas, armaduras, escudos e esotéricos com **melhorias e material especial**, e se faz **itens mágicos (encantos)**. As duas opções vêm ligadas; valem para os itens das categorias que ele vende.
 - **Tirar um item da loja**: na aba *Comprar*, clique no item e use *Tirar da loja* (só o mestre vê o botão). O item some para os jogadores, sai dos carrinhos e não pode mais ser comprado. Funciona para itens das categorias e do estoque próprio (que continuam no inventário do ator). Para devolver, use a lista *Itens tirados da loja* em *Configurar*.
-- Ao salvar, o módulo pode dar permissão *Limitada* aos jogadores. Sem ela, eles não conseguem dar duplo clique no token.
+- **Permissão**: os jogadores abrem a loja com duplo clique no token mesmo sem permissão no ator, então o mercador não precisa aparecer na lista de atores deles. Se o ator já estiver visível para todos (como nos mercadores criados em versões anteriores), marque *Esconder da lista de atores dos jogadores* e salve. Permissões dadas a um jogador específico não são alteradas.
 
 **Vínculo com o token**: a configuração fica no ator. Num token vinculado, ela vale para todos os tokens do ator. Num token não vinculado, a configuração e o estoque valem só para aquele token. Assim um mesmo ator "Ferreiro" pode virar várias lojas diferentes.
 

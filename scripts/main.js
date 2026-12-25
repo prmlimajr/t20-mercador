@@ -32,9 +32,14 @@ Hooks.once("init", () => {
 	foundry.applications.handlebars.loadTemplates([`modules/${MODULE_ID}/templates/loja.hbs`]);
 });
 
+// antes do canvas: cada token guarda estes métodos quando é desenhado
+Hooks.once("setup", () => {
+	patchPermissaoDoToken();
+	patchDuploClique();
+});
+
 Hooks.once("ready", () => {
 	registrarSocket();
-	patchDuploClique();
 	patchFichaDoMercador();
 	game.modules.get(MODULE_ID).api = { abrirLoja, configurarLoja, ehMercador, lerConfig, invalidarCatalogo };
 	// carrega o catálogo em segundo plano para a loja abrir rápido
@@ -45,6 +50,30 @@ Hooks.once("ready", () => {
 });
 
 /* ---------------- Duplo clique no token ---------------- */
+
+/**
+ * O Foundry só aceita o duplo clique de quem tem permissão Limitada no ator, e com ela o mercador
+ * apareceria no diretório de atores dos jogadores. Num mercador, o duplo clique vale para todos.
+ */
+function patchPermissaoDoToken() {
+	const alvo = "CONFIG.Token.objectClass.prototype._canView";
+	const wrapper = function (wrapped, user, event, ...args) {
+		if (wrapped(user, event, ...args)) return true;
+		if (!ehMercador(this.document) || this.document.isSecret) return false;
+		// as demais condições de Token#_canView continuam valendo
+		if (!this.layer.active || canvas.regions?._placementContext || this.layer._draggedToken) return false;
+		return !(canvas.controls.ruler?.active || (CONFIG.Canvas.rulerClass.canMeasure && event?.type === "pointerdown"));
+	};
+	if (game.modules.get("lib-wrapper")?.active) {
+		libWrapper.register(MODULE_ID, alvo, wrapper, "WRAPPER");
+		return;
+	}
+	const proto = CONFIG.Token.objectClass.prototype;
+	const original = proto._canView;
+	proto._canView = function (user, event, ...args) {
+		return wrapper.call(this, (...a) => original.apply(this, a), user, event, ...args);
+	};
+}
 
 function patchDuploClique() {
 	const alvo = "CONFIG.Token.objectClass.prototype._onClickLeft2";
