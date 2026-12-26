@@ -27,7 +27,7 @@ Duplo clique no token de um mercador abre a loja. Para abrir a ficha, segure **A
 
 ## Para os jogadores
 
-- **Comprar**: escolha o tipo e a categoria, clique num item para ver os detalhes e use *Adicionar*. O carrinho mostra o subtotal, o desconto, o total e quanto restará. *Finalizar compra* desconta os tibares e põe os itens no inventário. Consumíveis e tesouros com o mesmo nome se empilham.
+- **Comprar**: escolha o tipo e a categoria, ou use o campo de busca, que procura em todas as categorias e no estoque do mercador ao mesmo tempo (clicar numa categoria limpa a busca). Clique num item para ver os detalhes e use *Adicionar*. O carrinho mostra o subtotal, o desconto, o total e quanto restará. *Finalizar compra* desconta os tibares e põe os itens no inventário. Consumíveis e tesouros com o mesmo nome se empilham.
 - **Vender**: marque os itens do inventário (e as quantidades) e confirme. O mercador paga a porcentagem configurada (padrão: metade do preço). Itens que no livro vêm em pacote (ex.: flechas ×20) são avaliados por unidade.
 - *Negociando como* escolhe o personagem quando você controla mais de um.
 - **Encomendar**: numa arma, armadura, escudo ou esotérico das categorias, use *Encomendar com melhorias ou encantos*. Escolha as melhorias, o material especial e os encantos (passe o mouse sobre cada um para ver o que faz). O preço é calculado na hora e o item vai para o carrinho com o nome dos aprimoramentos, como *Espada longa (Certeira, Pungente, Flamejante)*.

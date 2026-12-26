@@ -87,21 +87,22 @@
 				</div>
 				{{/if}}
 			</div>
-			<input type="search" class="mc-filtro" placeholder="Filtrar…" value="{{filtro}}">
+			<input type="search" class="mc-filtro" placeholder="Buscar em toda a loja…" value="{{filtro}}">
 		</div>
 
 		<div class="mc-duas">
 			<div class="mc-lista mc-cards">
 				{{#each cards}}
 				<button type="button" class="mc-card {{#if qtd}}selecionado{{/if}} {{#if foco}}foco{{/if}} {{#if caro}}caro{{/if}}"
-					data-action="focar" data-uuid="{{uuid}}" data-busca="{{busca}}">
-					<img src="{{img}}" alt="">
+					data-action="focar" data-uuid="{{uuid}}" data-busca="{{busca}}" {{#if fora}}data-fora{{/if}} {{#if oculto}}hidden{{/if}}>
+					<img loading="lazy" src="{{img}}" alt="">
 					<span class="mc-card-texto">
 						<span class="mc-card-nome">{{nome}}{{#if qtd}} <span class="mc-badge">×{{qtd}}</span>{{/if}}</span>
 						<span class="mc-card-sub">{{sub}}</span>
 					</span>
 				</button>
 				{{/each}}
+				<p class="mc-vazio mc-sem-resultado" hidden>Nenhum item da loja corresponde à busca.</p>
 			</div>
 			<aside class="mc-info">
 				{{#if info}}

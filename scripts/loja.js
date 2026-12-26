@@ -210,13 +210,18 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 		const tipo = tipos.find((t) => t.tipo === this.tipo) ?? tipos[0];
 		this.tipo = tipo?.tipo ?? null;
 		if (tipo && tipo.categorias.length && !tipo.categorias.includes(this.categoria)) this.categoria = tipo.categorias[0];
-		const visiveis = this.tipo === "Estoque do mercador"
-			? ofertas.filter((o) => o.origem === "estoque")
-			: ofertas.filter((o) => o.origem === "catalogo" && o.categoria === this.categoria);
+		const naAba = this.tipo === "Estoque do mercador"
+			? (o) => o.origem === "estoque"
+			: (o) => o.origem === "catalogo" && o.categoria === this.categoria;
 
-		const cards = visiveis.map((o) => {
+		// todos os itens viram cards: os de fora da categoria aberta só aparecem na busca (ver _onRender).
+		// Já saem do template escondidos ou não, para a rolagem da lista ser restaurada no lugar certo.
+		const termo = normalizar(this.filtro);
+		const cards = ofertas.map((o) => {
+			const fora = !naAba(o);
 			const f = fichaItem(o.doc);
 			const qtd = noCarrinho.get(o.uuid) ?? 0;
+			const busca = `${o.nome} ${f.sub} ${o.categoria}`;
 			const extras = [
 				o.pacote > 1 ? `pacote ×${o.pacote}` : "",
 				o.estoque !== null ? `estoque ${textoEstoque(o)}` : "",
@@ -228,7 +233,8 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 				caro: o.precoTC > disponivel && !qtd,
 				esgotado: o.estoque !== null && qtd >= o.estoque,
 				foco: o.uuid === this.foco,
-				busca: `${o.nome} ${f.sub} ${o.categoria}`
+				fora, busca,
+				oculto: termo ? !normalizar(busca).includes(termo) : fora
 			};
 		});
 
@@ -503,9 +509,15 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 			const aplicar = () => {
 				this.filtro = filtro.value;
 				const termo = normalizar(filtro.value);
+				let achados = 0;
 				for (const card of el.querySelectorAll(".mc-lista .mc-card")) {
-					card.hidden = !!termo && !normalizar(card.dataset.busca).includes(termo);
+					// com busca, vale a loja inteira; sem busca, só a categoria aberta
+					card.hidden = termo ? !normalizar(card.dataset.busca).includes(termo) : "fora" in card.dataset;
+					if (!card.hidden) achados++;
 				}
+				el.querySelector(".mc-filtros")?.classList.toggle("buscando", !!termo);
+				const nada = el.querySelector(".mc-sem-resultado");
+				if (nada) nada.hidden = !termo || achados > 0;
 			};
 			filtro.addEventListener("input", aplicar);
 			aplicar();
@@ -562,11 +574,13 @@ export class LojaMercador extends HandlebarsApplicationMixin(ApplicationV2) {
 	static #tipo(event, target) {
 		this.tipo = target.dataset.valor;
 		this.categoria = null;
+		this.filtro = ""; // a busca vale para a loja toda: escolher uma categoria sai dela
 		this.render();
 	}
 
 	static #categoria(event, target) {
 		this.categoria = target.dataset.valor;
+		this.filtro = "";
 		this.render();
 	}
 

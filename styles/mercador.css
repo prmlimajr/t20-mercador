@@ -298,6 +298,8 @@
 .t20-mercador .mc-chip small { color: var(--mc-texto-suave); }
 .t20-mercador .mc-chip.selecionado { background: var(--mc-vermelho); border-color: var(--mc-ouro); color: var(--mc-ouro); }
 .t20-mercador .mc-chip:not(.selecionado):hover { border-color: var(--mc-ouro); }
+/* a busca vale para a loja toda: a categoria marcada fica apagada enquanto há texto */
+.t20-mercador .mc-filtros.buscando .mc-chip.selecionado { opacity: 0.5; }
 
 /* ---------- Lista + painel ---------- */
 .t20-mercador .mc-duas {
